@@ -12,6 +12,7 @@ getgenv().AutoFarm3 = false
 getgenv().AutoRandom = false
 getgenv().AutoStore = false
 getgenv().NoDelay = false
+getgenv().WeaponSwitch = false
 
 local DelayTime = 1
 
@@ -26,9 +27,7 @@ task.spawn(function()
             task.wait(0.1)
             pcall(function() fireclickdetector(SummonCD) end)
             task.wait(getgenv().NoDelay and 0.1 or 0.5)
-        else
-            task.wait(0.2)
-        end
+        else task.wait(0.2) end
     end
 end)
 
@@ -37,12 +36,10 @@ local CF1 = CFrame.new(-1741.7321777344, 26.451496124268, 2590.5322265625,
     -0.99733400344849, -5.023154153605e-05, -0.072971396148205,
     -0.00012295518536121, 0.99999952316284, 0.00099211290944368,
     -0.072971306741238, -0.00099844019860029, 0.99733352661133)
-
 local CF2 = CFrame.new(-2056.7302246094, 26.116451263428, 2621.8850097656,
     -0.99733936786652, -1.5410567357321e-05, 0.072898305952549,
     -1.7126121747424e-05, 1, -2.2908472601557e-05,
     0.072898305952549, 2.4095987100736e-05, 0.99733936786652)
-
 local CF3 = CFrame.new(-375.57299804688, 10.579166412354, -2428.896484375,
     0.93634176254272, 3.7168370909058e-05, 0.35108980536461,
     -4.3651951273205e-05, 1, 1.0552218554949e-05,
@@ -53,7 +50,6 @@ local function click()
     VIM:SendMouseButtonEvent(80, vp.Y - 80, 0, true, game, 0)
     VIM:SendMouseButtonEvent(80, vp.Y - 80, 0, false, game, 0)
 end
-
 local function teleTo(cf)
     local char = Player.Character
     local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -61,7 +57,6 @@ local function teleTo(cf)
 end
 
 local busy3 = false
-
 task.spawn(function()
     local i = 1
     while true do
@@ -72,13 +67,11 @@ task.spawn(function()
         else task.wait(0.2) end
     end
 end)
-
 task.spawn(function()
     while true do
         task.wait(300)
         if getgenv().AutoFarm3 then
-            busy3 = true
-            teleTo(CF3)
+            busy3 = true teleTo(CF3)
             local t = 0
             while t < 10 do task.wait(0.5) click() t = t + 0.5 end
             busy3 = false
@@ -94,8 +87,7 @@ local SKILL_CF = CFrame.new(2553.6962890625, 14.152761459350586, -48.64223861694
     -0.84477925300598145, 6.1586970332427882e-06, 0.53511494398117065)
 local SKILL_ARGS = {{"Skill", "A", SKILL_CF}, "\x03"}
 
-getgenv().WeaponSwitch = false
-local wSel = {}
+local wSel = {}                 -- {[name]=true}
 local wIdx = 1
 local wSwitchDelay = 0.03
 local wFireDelay = 0
@@ -126,17 +118,13 @@ end)
 
 -- ===== UI =====
 local Window = OrionLib:MakeWindow({
-    Name = "System Control",
+    Name = "Jood Piece | 🐢",
     HidePremium = false,
     SaveConfig = false,
     IntroEnabled = false
 })
 
-local MainTab = Window:MakeTab({
-    Name = "Main",
-    Icon = "rbxassetid://80452964168019",
-    PremiumOnly = false
-})
+local MainTab = Window:MakeTab({ Name = "Main", Icon = "rbxassetid://80452964168019", PremiumOnly = false })
 
 MainTab:AddToggle({ Name = "Auto Spawn (Von Soul)", Default = false, Callback = function(v) getgenv().AutoSpawn = v end })
 MainTab:AddToggle({ Name = "Auto Farm CF1 + CF2", Default = false, Callback = function(v) getgenv().AutoFarm12 = v end })
@@ -153,7 +141,6 @@ task.spawn(function()
 end)
 
 MainTab:AddToggle({ Name = "Auto Store", Default = false, Callback = function(v) getgenv().AutoStore = v end })
-
 task.spawn(function()
     while true do
         if getgenv().AutoStore then
@@ -170,11 +157,7 @@ end)
 MainTab:AddToggle({ Name = "No Delay", Default = false, Callback = function(v) getgenv().NoDelay = v end })
 
 -- ===== TAB WEAPON SWITCH =====
-local WTab = Window:MakeTab({
-    Name = "Weapon Switch",
-    Icon = "rbxassetid://80452964168019",
-    PremiumOnly = false
-})
+local WTab = Window:MakeTab({ Name = "Weapon Switch", Icon = "rbxassetid://80452964168019", PremiumOnly = false })
 
 WTab:AddToggle({
     Name = "Bật Weapon Switch + Fire A",
@@ -182,40 +165,49 @@ WTab:AddToggle({
     Callback = function(v) getgenv().WeaponSwitch = v end
 })
 
-WTab:AddTextbox({
-    Name = "Tốc độ đổi weapon (giây)",
-    Default = "0.03",
-    TextDisappear = false,
-    Callback = function(v) local n = tonumber(v) if n and n > 0 then wSwitchDelay = n end end
+-- Lấy danh sách weapon hiện tại
+local weaponList = {}
+for _, t in ipairs(Player.Backpack:GetChildren()) do
+    if t:IsA("Tool") then table.insert(weaponList, t.Name) end
+end
+table.sort(weaponList)
+
+-- Dropdown multi-select (tự load, không cần nút làm mới)
+local wDropdown = WTab:AddDropdown({
+    Name = "Chọn weapon (chọn nhiều được)",
+    Options = weaponList,
+    Default = {},
+    Multi = true,
+    Callback = function(selected)
+        wSel = selected or {}
+    end
 })
 
-WTab:AddTextbox({
-    Name = "Tốc độ fire skill (0 = mỗi frame)",
-    Default = "0",
-    TextDisappear = false,
-    Callback = function(v) local n = tonumber(v) if n and n >= 0 then wFireDelay = n end end
-})
-
+-- Nút làm mới danh sách (chỉ khi có weapon mới)
 WTab:AddButton({
     Name = "Làm mới danh sách weapon",
     Callback = function()
-        -- Tạo dropdown mới dựa trên weapon hiện có
-        local opts = {}
+        local newList = {}
         for _, t in ipairs(Player.Backpack:GetChildren()) do
-            if t:IsA("Tool") then table.insert(opts, t.Name) end
+            if t:IsA("Tool") then table.insert(newList, t.Name) end
         end
-        local dd = WTab:AddDropdown({
-            Name = "Chọn weapon (multi)",
-            Options = opts,
-            Default = {},
-            Multi = true,
-            Callback = function(selected)
-                wSel = selected
-            end
-        })
-        -- Tự động mở dropdown
-        dd:Set(opts[1] or "")
+        table.sort(newList)
+        wDropdown:Refresh(newList)
     end
+})
+
+-- Slider tốc độ đổi weapon
+WTab:AddSlider({
+    Name = "Tốc độ đổi weapon (giây)",
+    Min = 0.01, Max = 0.5, Default = 0.03, Increment = 0.01,
+    Callback = function(v) wSwitchDelay = v end
+})
+
+-- Slider tốc độ fire (0 = mỗi frame)
+WTab:AddSlider({
+    Name = "Tốc độ fire (0 = mỗi frame)",
+    Min = 0, Max = 0.5, Default = 0, Increment = 0.01,
+    Callback = function(v) wFireDelay = v end
 })
 
 OrionLib:Init()
