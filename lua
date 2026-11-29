@@ -19,7 +19,6 @@ local DelayTime = 1
 -- ===== AUTO SPAWN =====
 local InvEvent = ReplicatedStorage.System.Inv.Inventory
 local SummonCD = workspace.NPC.SummonVon.ClickDetector
-
 task.spawn(function()
     while true do
         if getgenv().AutoSpawn then
@@ -85,9 +84,8 @@ local SKILL_CF = CFrame.new(2553.6962890625, 14.152761459350586, -48.64223861694
     0.53511494398117065, -3.6128271858615335e-06, 0.84477925300598145,
     7.1360173024004325e-06, 1, -2.4356927497137804e-07,
     -0.84477925300598145, 6.1586970332427882e-06, 0.53511494398117065)
-local SKILL_ARGS = {{"Skill", "A", SKILL_CF}, "\x03"}
 
-local wSel = {}                 -- {[name]=true}
+local wSel = {}          -- {["Tên"]=true}
 local wIdx = 1
 local wSwitchDelay = 0.03
 local wFireDelay = 0
@@ -98,6 +96,8 @@ RunService.RenderStepped:Connect(function(dt)
     if not getgenv().WeaponSwitch then return end
     wSwitchAcc = wSwitchAcc + dt
     wFireAcc = wFireAcc + dt
+
+    -- Đổi weapon
     if wSwitchAcc >= wSwitchDelay then
         wSwitchAcc = 0
         local list = {}
@@ -110,15 +110,19 @@ RunService.RenderStepped:Connect(function(dt)
             if hum then pcall(function() hum:EquipTool(list[wIdx]) end) end
         end
     end
+
+    -- Fire skill (đúng cú pháp)
     if wFireDelay == 0 or wFireAcc >= wFireDelay then
         wFireAcc = 0
-        pcall(function() E:FireServer(SKILL_ARGS) end)
+        pcall(function()
+            E:FireServer({{"Skill", "A", SKILL_CF}, "\x03"})
+        end)
     end
 end)
 
 -- ===== UI =====
 local Window = OrionLib:MakeWindow({
-    Name = "Jood Piece | 🐢",
+    Name = "Jood Piece | 国王 🐢",
     HidePremium = false,
     SaveConfig = false,
     IntroEnabled = false
@@ -165,25 +169,33 @@ WTab:AddToggle({
     Callback = function(v) getgenv().WeaponSwitch = v end
 })
 
--- Lấy danh sách weapon hiện tại
+-- Lấy danh sách weapon
 local weaponList = {}
 for _, t in ipairs(Player.Backpack:GetChildren()) do
     if t:IsA("Tool") then table.insert(weaponList, t.Name) end
 end
 table.sort(weaponList)
 
--- Dropdown multi-select (tự load, không cần nút làm mới)
+-- Dropdown multi-select: callback trả về bảng {[name]=true}
 local wDropdown = WTab:AddDropdown({
-    Name = "Chọn weapon (chọn nhiều được)",
+    Name = "Chọn weapon (chọn nhiều)",
     Options = weaponList,
     Default = {},
     Multi = true,
     Callback = function(selected)
-        wSel = selected or {}
+        wSel = {}
+        if type(selected) == "table" then
+            for k, v in pairs(selected) do
+                if type(k) == "string" and v then
+                    wSel[k] = true
+                elseif type(v) == "string" then
+                    wSel[v] = true
+                end
+            end
+        end
     end
 })
 
--- Nút làm mới danh sách (chỉ khi có weapon mới)
 WTab:AddButton({
     Name = "Làm mới danh sách weapon",
     Callback = function()
@@ -196,14 +208,12 @@ WTab:AddButton({
     end
 })
 
--- Slider tốc độ đổi weapon
 WTab:AddSlider({
     Name = "Tốc độ đổi weapon (giây)",
     Min = 0.01, Max = 0.5, Default = 0.03, Increment = 0.01,
     Callback = function(v) wSwitchDelay = v end
 })
 
--- Slider tốc độ fire (0 = mỗi frame)
 WTab:AddSlider({
     Name = "Tốc độ fire (0 = mỗi frame)",
     Min = 0, Max = 0.5, Default = 0, Increment = 0.01,
