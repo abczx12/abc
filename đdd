@@ -1,0 +1,181 @@
+-- ========== DARK EFFECT - ORION LIB ==========
+local OrionLib = loadstring(game:HttpGet("https://raw.githubusercontent.com/Khanhdzaii/orionlib/refs/heads/main/orionlib"))()
+
+local Window = OrionLib:MakeWindow({
+    Name = "DARK MODE 🌑🌚",
+    HidePremium = false,
+    SaveConfig = false,
+    IntroEnabled = false
+})
+
+local MainTab = Window:MakeTab({
+    Name = "Skibid Effect 🫗",
+    Icon = "rbxassetid://4483345998",
+    PremiumOnly = false
+})
+
+local ColorTab = Window:MakeTab({
+    Name = "Màu Tối",
+    Icon = "rbxassetid://4483345998",
+    PremiumOnly = false
+})
+
+-- BIẾN
+getgenv().DarkEnabled = false
+getgenv().DarkConns = {}
+local SelectedColor = Color3.fromRGB(0, 0, 0)
+local DarkColors = {}
+
+-- HÀM ĐỔI MÀU
+local function ApplyDarkEffect(obj)
+    if not getgenv().DarkEnabled or #DarkColors == 0 then return end
+    local color = DarkColors[math.random(#DarkColors)]
+    pcall(function()
+        if obj:IsA("ParticleEmitter") then
+            obj.Color = ColorSequence.new(color)
+        elseif obj:IsA("Fire") then
+            obj.Color = color
+            obj.SecondaryColor = color
+        elseif obj:IsA("Sparkles") then
+            obj.SparkleColor = color
+        elseif obj:IsA("Trail") then
+            obj.Color = ColorSequence.new(color)
+        elseif obj:IsA("Beam") then
+            obj.Color = ColorSequence.new(color)
+        elseif obj:IsA("PointLight") or obj:IsA("SurfaceLight") then
+            obj.Color = color
+        end
+    end)
+end
+
+-- TAB ĐIỀU KHIỂN
+local MainSection = MainTab:AddSection({
+    Name = "ĐIỀU KHIỂN"
+})
+
+local Toggle = MainTab:AddToggle({
+    Name = "BẬT/TẮT DARK EFFECT",
+    Default = false,
+    Callback = function(Value)
+        getgenv().DarkEnabled = Value
+        if Value then
+            if #DarkColors == 0 then
+                OrionLib:MakeNotification({
+                    Name = "Lỗi",
+                    Content = "Chưa chọn màu nào!",
+                    Time = 2
+                })
+                getgenv().DarkEnabled = false
+                Toggle:Set(false)
+                return
+            end
+            for _, conn in ipairs(getgenv().DarkConns) do
+                pcall(function() conn:Disconnect() end)
+            end
+            getgenv().DarkConns = {}
+            table.insert(getgenv().DarkConns, game:GetService("Workspace").DescendantAdded:Connect(ApplyDarkEffect))
+            OrionLib:MakeNotification({
+                Name = "Đã bật",
+                Content = "Dark Effect đang chạy",
+                Time = 2
+            })
+        else
+            for _, conn in ipairs(getgenv().DarkConns) do
+                pcall(function() conn:Disconnect() end)
+            end
+            getgenv().DarkConns = {}
+            OrionLib:MakeNotification({
+                Name = "Đã tắt",
+                Content = "Dark Effect đã tắt",
+                Time = 2
+            })
+        end
+    end
+})
+
+MainTab:AddButton({
+    Name = "XÓA TẤT CẢ MÀU",
+    Callback = function()
+        DarkColors = {}
+        OrionLib:MakeNotification({
+            Name = "Đã xóa",
+            Content = "Đã xóa tất cả màu đã chọn",
+            Time = 2
+        })
+    end
+})
+
+-- TAB MÀU TỐI
+local ColorSection = ColorTab:AddSection({
+    Name = "CHỌN MÀU TỪ BẢNG"
+})
+
+local ColorPicker = ColorTab:AddColorpicker({
+    Name = "BẢNG MÀU",
+    Default = Color3.fromRGB(0, 0, 0),
+    Callback = function(Value)
+        SelectedColor = Value
+    end
+})
+
+ColorTab:AddButton({
+    Name = "THÊM MÀU NÀY",
+    Callback = function()
+        table.insert(DarkColors, SelectedColor)
+        OrionLib:MakeNotification({
+            Name = "Đã thêm",
+            Content = "Đã thêm màu vào danh sách",
+            Time = 1.5
+        })
+    end
+})
+
+local QuickSection = ColorTab:AddSection({
+    Name = "MÀU TỐI CÓ SẴN"
+})
+
+-- DANH SÁCH MÀU TỐI
+local presetColors = {
+    {"Đỏ máu", Color3.fromRGB(139, 0, 0)},
+    {"Nâu đỏ", Color3.fromRGB(165, 42, 42)},
+    {"Xanh rêu", Color3.fromRGB(85, 107, 47)},
+    {"Xanh đêm", Color3.fromRGB(0, 0, 139)},
+    {"Tím than", Color3.fromRGB(48, 25, 52)},
+    {"Nâu đất", Color3.fromRGB(101, 67, 33)},
+    {"Xám đen", Color3.fromRGB(30, 30, 30)},
+    {"Đen", Color3.fromRGB(0, 0, 0)},
+    {"Đỏ rượu", Color3.fromRGB(128, 0, 0)},
+    {"Xanh lá đậm", Color3.fromRGB(0, 100, 0)},
+    {"Xanh dương đậm", Color3.fromRGB(0, 0, 100)},
+    {"Tím đậm", Color3.fromRGB(75, 0, 130)}
+}
+
+for i, data in ipairs(presetColors) do
+    ColorTab:AddButton({
+        Name = data[1],
+        Callback = function()
+            table.insert(DarkColors, data[2])
+            OrionLib:MakeNotification({
+                Name = "Đã thêm",
+                Content = "Đã thêm màu " .. data[1],
+                Time = 1.5
+            })
+        end
+    })
+end
+
+ColorTab:AddButton({
+    Name = "CHỌN TẤT CẢ",
+    Callback = function()
+        for _, data in ipairs(presetColors) do
+            table.insert(DarkColors, data[2])
+        end
+        OrionLib:MakeNotification({
+            Name = "Đã thêm",
+            Content = "Đã thêm tất cả màu tối",
+            Time = 2
+        })
+    end
+})
+
+OrionLib:Init()
