@@ -5,6 +5,7 @@ local Players = game:GetService("Players")
 local Player = Players.LocalPlayer
 local VIM = game:GetService("VirtualInputManager")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 
 getgenv().AutoSpawn = false
 getgenv().AutoFarm12 = false
@@ -77,132 +78,307 @@ task.spawn(function()
     end
 end)
 
--- ===== UI WEAPON SWITCH (script riêng, ẩn ban đầu) =====
-local P = Player
-local E = ReplicatedStorage:WaitForChild("BridgeNet2"):WaitForChild("dataRemoteEvent")
-local RS = RunService
-local WCF = CFrame.new(2553.6962890625, 14.152761459350586, -48.642238616943359,
+-- ===== WEAPON SWITCH (UI đẹp) =====
+local WS_Remote = ReplicatedStorage:WaitForChild("BridgeNet2"):WaitForChild("dataRemoteEvent")
+local WS_CF = CFrame.new(2553.6962890625, 14.152761459350586, -48.642238616943359,
     0.53511494398117065, -3.6128271858615335e-06, 0.84477925300598145,
     7.1360173024004325e-06, 1, -2.4356927497137804e-07,
     -0.84477925300598145, 6.1586970332427882e-06, 0.53511494398117065)
-local WA = {{"Skill", "A", WCF}, "\x03"}
-local wSel, wRun, wIdx, wSw, wFt, wSA, wFA = {}, false, 1, 0.03, 0, 0, 0
 
-local wg = Instance.new("ScreenGui", game.CoreGui)
-wg.ResetOnSpawn = false
-wg.Enabled = false
+local wsSel = {}
+local wsRun = false
+local wsIdx = 1
+local wsSwitchDelay = 0.03
+local wsFireDelay = 0
+local wsSwitchAcc = 0
+local wsFireAcc = 0
 
-local wm = Instance.new("Frame", wg)
-wm.Size = UDim2.new(0, 240, 0, 460)
-wm.Position = UDim2.new(0, 30, 0, 30)
-wm.BackgroundColor3 = Color3.fromRGB(20, 20, 28)
-wm.Active = true
-wm.Draggable = true
-Instance.new("UICorner", wm).CornerRadius = UDim.new(0, 12)
+-- Màu theme Orion
+local CLR_BG = Color3.fromRGB(25, 25, 35)
+local CLR_PANEL = Color3.fromRGB(35, 35, 48)
+local CLR_ITEM = Color3.fromRGB(45, 45, 60)
+local CLR_ITEM_SEL = Color3.fromRGB(60, 130, 70)
+local CLR_ACCENT = Color3.fromRGB(0, 170, 120)
+local CLR_DANGER = Color3.fromRGB(200, 50, 60)
+local CLR_TEXT = Color3.fromRGB(240, 240, 245)
+local CLR_SUB = Color3.fromRGB(160, 160, 180)
 
-local wsc = Instance.new("ScrollingFrame", wm)
-wsc.Size = UDim2.new(1, -20, 0, 220)
-wsc.Position = UDim2.new(0, 10, 0, 10)
-wsc.BackgroundColor3 = Color3.fromRGB(30, 30, 42)
-wsc.BorderSizePixel = 0
-wsc.AutomaticCanvasSize = Enum.AutomaticSize.Y
-Instance.new("UICorner", wsc).CornerRadius = UDim.new(0, 8)
-Instance.new("UIListLayout", wsc).Padding = UDim.new(0, 4)
+local wsGui = Instance.new("ScreenGui", game.CoreGui)
+wsGui.ResetOnSpawn = false
+wsGui.Enabled = false
 
-local wb1 = Instance.new("TextBox", wm)
-wb1.Size = UDim2.new(1, -20, 0, 30)
-wb1.Position = UDim2.new(0, 10, 0, 240)
-wb1.BackgroundColor3 = Color3.fromRGB(40, 40, 55)
-wb1.TextColor3 = Color3.new(1, 1, 1)
-wb1.PlaceholderText = "Tốc độ đổi weapon (0.03)"
-wb1.Text = "0.03"
-Instance.new("UICorner", wb1).CornerRadius = UDim.new(0, 6)
-wb1.FocusLost:Connect(function() local v = tonumber(wb1.Text) if v and v > 0 then wSw = v end end)
+-- Frame chính (to hơn)
+local wsFrame = Instance.new("Frame", wsGui)
+wsFrame.Size = UDim2.new(0, 340, 0, 520)
+wsFrame.Position = UDim2.new(0.5, -170, 0.5, -260)
+wsFrame.BackgroundColor3 = CLR_BG
+wsFrame.BorderSizePixel = 0
+wsFrame.Active = true
+wsFrame.Draggable = true
+Instance.new("UICorner", wsFrame).CornerRadius = UDim.new(0, 14)
 
-local wb2 = Instance.new("TextBox", wm)
-wb2.Size = UDim2.new(1, -20, 0, 30)
-wb2.Position = UDim2.new(0, 10, 0, 276)
-wb2.BackgroundColor3 = Color3.fromRGB(40, 40, 55)
-wb2.TextColor3 = Color3.new(1, 1, 1)
-wb2.PlaceholderText = "Tốc độ fire (0=mỗi frame)"
-wb2.Text = "0"
-Instance.new("UICorner", wb2).CornerRadius = UDim.new(0, 6)
-wb2.FocusLost:Connect(function() local v = tonumber(wb2.Text) if v and v >= 0 then wFt = v end end)
+local stroke = Instance.new("UIStroke", wsFrame)
+stroke.Color = Color3.fromRGB(70, 70, 100)
+stroke.Thickness = 1.5
+stroke.Transparency = 0.3
 
-local wtg = Instance.new("TextButton", wm)
-wtg.Size = UDim2.new(1, -20, 0, 36)
-wtg.Position = UDim2.new(0, 10, 0, 316)
-wtg.BackgroundColor3 = Color3.fromRGB(0, 150, 0)
-wtg.TextColor3 = Color3.new(1, 1, 1)
-wtg.Font = Enum.Font.GothamBold
-wtg.Text = "BẬT"
-Instance.new("UICorner", wtg).CornerRadius = UDim.new(0, 8)
+-- Tiêu đề
+local header = Instance.new("Frame", wsFrame)
+header.Size = UDim2.new(1, 0, 0, 50)
+header.BackgroundColor3 = CLR_PANEL
+header.BorderSizePixel = 0
+Instance.new("UICorner", header).CornerRadius = UDim.new(0, 14)
 
-local wrf = Instance.new("TextButton", wm)
-wrf.Size = UDim2.new(1, -20, 0, 28)
-wrf.Position = UDim2.new(0, 10, 0, 358)
-wrf.BackgroundColor3 = Color3.fromRGB(60, 60, 90)
-wrf.TextColor3 = Color3.new(1, 1, 1)
-wrf.Font = Enum.Font.Gotham
-wrf.TextSize = 11
-wrf.Text = "Làm mới"
-Instance.new("UICorner", wrf).CornerRadius = UDim.new(0, 8)
+local headerFix = Instance.new("Frame", header)
+headerFix.Size = UDim2.new(1, 0, 0, 20)
+headerFix.Position = UDim2.new(0, 0, 1, -20)
+headerFix.BackgroundColor3 = CLR_PANEL
+headerFix.BorderSizePixel = 0
 
-local function wBuild()
-    for _, c in ipairs(wsc:GetChildren()) do if c:IsA("TextButton") then c:Destroy() end end
+local title = Instance.new("TextLabel", header)
+title.Size = UDim2.new(1, -40, 1, 0)
+title.Position = UDim2.new(0, 15, 0, 0)
+title.BackgroundTransparency = 1
+title.Text = "⚔️  WEAPON SWITCH"
+title.TextColor3 = CLR_TEXT
+title.Font = Enum.Font.GothamBold
+title.TextSize = 18
+title.TextXAlignment = Enum.TextXAlignment.Left
+
+-- Thanh trạng thái
+local status = Instance.new("Frame", wsFrame)
+status.Size = UDim2.new(1, -30, 0, 3)
+status.Position = UDim2.new(0, 15, 0, 52)
+status.BackgroundColor3 = CLR_ACCENT
+status.BorderSizePixel = 0
+Instance.new("UICorner", status).CornerRadius = UDim.new(1, 0)
+
+-- Scroll danh sách weapon
+local scrollLabel = Instance.new("TextLabel", wsFrame)
+scrollLabel.Size = UDim2.new(1, -30, 0, 20)
+scrollLabel.Position = UDim2.new(0, 15, 0, 62)
+scrollLabel.BackgroundTransparency = 1
+scrollLabel.Text = "DANH SÁCH WEAPON"
+scrollLabel.TextColor3 = CLR_SUB
+scrollLabel.Font = Enum.Font.GothamBold
+scrollLabel.TextSize = 11
+scrollLabel.TextXAlignment = Enum.TextXAlignment.Left
+
+local wsScroll = Instance.new("ScrollingFrame", wsFrame)
+wsScroll.Size = UDim2.new(1, -30, 0, 230)
+wsScroll.Position = UDim2.new(0, 15, 0, 85)
+wsScroll.BackgroundColor3 = CLR_PANEL
+wsScroll.BorderSizePixel = 0
+wsScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+wsScroll.ScrollBarThickness = 6
+wsScroll.ScrollBarImageColor3 = CLR_ACCENT
+wsScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+Instance.new("UICorner", wsScroll).CornerRadius = UDim.new(0, 10)
+local pad = Instance.new("UIPadding", wsScroll)
+pad.PaddingTop = UDim.new(0, 8)
+pad.PaddingBottom = UDim.new(0, 8)
+pad.PaddingLeft = UDim.new(0, 8)
+pad.PaddingRight = UDim.new(0, 8)
+local listLayout = Instance.new("UIListLayout", wsScroll)
+listLayout.Padding = UDim.new(0, 5)
+
+-- Nhãn tốc độ
+local function makeLabel(text, y)
+    local l = Instance.new("TextLabel", wsFrame)
+    l.Size = UDim2.new(1, -30, 0, 18)
+    l.Position = UDim2.new(0, 15, 0, y)
+    l.BackgroundTransparency = 1
+    l.Text = text
+    l.TextColor3 = CLR_SUB
+    l.Font = Enum.Font.GothamBold
+    l.TextSize = 11
+    l.TextXAlignment = Enum.TextXAlignment.Left
+    return l
+end
+
+makeLabel("TỐC ĐỘ ĐỔI WEAPON (GIÂY)", 325)
+
+local wsBox1 = Instance.new("TextBox", wsFrame)
+wsBox1.Size = UDim2.new(1, -30, 0, 36)
+wsBox1.Position = UDim2.new(0, 15, 0, 345)
+wsBox1.BackgroundColor3 = CLR_PANEL
+wsBox1.TextColor3 = CLR_TEXT
+wsBox1.Font = Enum.Font.Gotham
+wsBox1.TextSize = 14
+wsBox1.PlaceholderText = "0.03"
+wsBox1.Text = "0.03"
+wsBox1.ClearTextOnFocus = false
+Instance.new("UICorner", wsBox1).CornerRadius = UDim.new(0, 8)
+local b1s = Instance.new("UIStroke", wsBox1)
+b1s.Color = Color3.fromRGB(60, 60, 85)
+b1s.Thickness = 1
+wsBox1.FocusLost:Connect(function()
+    local v = tonumber(wsBox1.Text)
+    if v and v > 0 then wsSwitchDelay = v b1s.Color = CLR_ACCENT end
+    task.delay(0.5, function() b1s.Color = Color3.fromRGB(60, 60, 85) end)
+end)
+
+makeLabel("TỐC ĐỘ FIRE (0 = MỖI FRAME)", 390)
+
+local wsBox2 = Instance.new("TextBox", wsFrame)
+wsBox2.Size = UDim2.new(1, -30, 0, 36)
+wsBox2.Position = UDim2.new(0, 15, 0, 410)
+wsBox2.BackgroundColor3 = CLR_PANEL
+wsBox2.TextColor3 = CLR_TEXT
+wsBox2.Font = Enum.Font.Gotham
+wsBox2.TextSize = 14
+wsBox2.PlaceholderText = "0"
+wsBox2.Text = "0"
+wsBox2.ClearTextOnFocus = false
+Instance.new("UICorner", wsBox2).CornerRadius = UDim.new(0, 8)
+local b2s = Instance.new("UIStroke", wsBox2)
+b2s.Color = Color3.fromRGB(60, 60, 85)
+b2s.Thickness = 1
+wsBox2.FocusLost:Connect(function()
+    local v = tonumber(wsBox2.Text)
+    if v and v >= 0 then wsFireDelay = v b2s.Color = CLR_ACCENT end
+    task.delay(0.5, function() b2s.Color = Color3.fromRGB(60, 60, 85) end)
+end)
+
+-- Nút BẬT/TẮT
+local wsToggle = Instance.new("TextButton", wsFrame)
+wsToggle.Size = UDim2.new(1, -30, 0, 44)
+wsToggle.Position = UDim2.new(0, 15, 0, 460)
+wsToggle.BackgroundColor3 = CLR_ACCENT
+wsToggle.TextColor3 = Color3.new(1, 1, 1)
+wsToggle.Font = Enum.Font.GothamBold
+wsToggle.TextSize = 15
+wsToggle.Text = "▶  BẬT"
+wsToggle.AutoButtonColor = false
+Instance.new("UICorner", wsToggle).CornerRadius = UDim.new(0, 10)
+
+wsToggle.MouseEnter:Connect(function()
+    TweenService:Create(wsToggle, TweenInfo.new(0.15), {BackgroundColor3 = wsRun and Color3.fromRGB(230, 70, 80) or Color3.fromRGB(0, 200, 150)}):Play()
+end)
+wsToggle.MouseLeave:Connect(function()
+    TweenService:Create(wsToggle, TweenInfo.new(0.15), {BackgroundColor3 = wsRun and CLR_DANGER or CLR_ACCENT}):Play()
+end)
+
+-- Nút làm mới (nhỏ, góc phải tiêu đề)
+local wsRefresh = Instance.new("TextButton", header)
+wsRefresh.Size = UDim2.new(0, 36, 0, 30)
+wsRefresh.Position = UDim2.new(1, -46, 0, 10)
+wsRefresh.BackgroundColor3 = CLR_ITEM
+wsRefresh.TextColor3 = CLR_TEXT
+wsRefresh.Font = Enum.Font.GothamBold
+wsRefresh.TextSize = 16
+wsRefresh.Text = "↻"
+wsRefresh.AutoButtonColor = false
+Instance.new("UICorner", wsRefresh).CornerRadius = UDim.new(0, 8)
+
+wsRefresh.MouseEnter:Connect(function()
+    TweenService:Create(wsRefresh, TweenInfo.new(0.15), {BackgroundColor3 = CLR_ACCENT}):Play()
+end)
+wsRefresh.MouseLeave:Connect(function()
+    TweenService:Create(wsRefresh, TweenInfo.new(0.15), {BackgroundColor3 = CLR_ITEM}):Play()
+end)
+
+-- Hàm tạo item weapon
+local function wsBuild()
+    for _, c in ipairs(wsScroll:GetChildren()) do if c:IsA("TextButton") then c:Destroy() end end
     local w = {}
-    for _, t in ipairs(P.Backpack:GetChildren()) do if t:IsA("Tool") then table.insert(w, t.Name) end end
+    for _, t in ipairs(Player.Backpack:GetChildren()) do if t:IsA("Tool") then table.insert(w, t.Name) end end
     table.sort(w)
+    
+    if #w == 0 then
+        local empty = Instance.new("TextLabel", wsScroll)
+        empty.Size = UDim2.new(1, -16, 0, 40)
+        empty.BackgroundTransparency = 1
+        empty.Text = "Không có weapon nào"
+        empty.TextColor3 = CLR_SUB
+        empty.Font = Enum.Font.Gotham
+        empty.TextSize = 13
+        return
+    end
+    
     for _, n in ipairs(w) do
-        local x = Instance.new("TextButton", wsc)
-        x.Size = UDim2.new(1, -12, 0, 30)
-        x.BackgroundColor3 = wSel[n] and Color3.fromRGB(60, 120, 60) or Color3.fromRGB(45, 45, 65)
-        x.TextColor3 = wSel[n] and Color3.fromRGB(180, 255, 180) or Color3.fromRGB(200, 200, 200)
-        x.Font = Enum.Font.Gotham
-        x.TextSize = 12
-        x.Text = (wSel[n] and "✔ " or "○ ") .. n
+        local x = Instance.new("TextButton", wsScroll)
+        x.Size = UDim2.new(1, -8, 0, 36)
+        x.BackgroundColor3 = wsSel[n] and CLR_ITEM_SEL or CLR_ITEM
+        x.TextColor3 = wsSel[n] and Color3.fromRGB(200, 255, 200) or CLR_TEXT
+        x.Font = Enum.Font.GothamSemibold
+        x.TextSize = 13
+        x.Text = (wsSel[n] and "  ✔   " or "  ○   ") .. n
         x.TextXAlignment = Enum.TextXAlignment.Left
-        Instance.new("UICorner", x).CornerRadius = UDim.new(0, 6)
+        x.AutoButtonColor = false
+        Instance.new("UICorner", x).CornerRadius = UDim.new(0, 7)
+        
+        x.MouseEnter:Connect(function()
+            if not wsSel[n] then
+                TweenService:Create(x, TweenInfo.new(0.12), {BackgroundColor3 = Color3.fromRGB(60, 60, 85)}):Play()
+            end
+        end)
+        x.MouseLeave:Connect(function()
+            if not wsSel[n] then
+                TweenService:Create(x, TweenInfo.new(0.12), {BackgroundColor3 = CLR_ITEM}):Play()
+            end
+        end)
+        
         x.MouseButton1Click:Connect(function()
-            wSel[n] = not wSel[n] or nil
-            x.BackgroundColor3 = wSel[n] and Color3.fromRGB(60, 120, 60) or Color3.fromRGB(45, 45, 65)
-            x.TextColor3 = wSel[n] and Color3.fromRGB(180, 255, 180) or Color3.fromRGB(200, 200, 200)
-            x.Text = (wSel[n] and "✔ " or "○ ") .. n
+            wsSel[n] = not wsSel[n] or nil
+            TweenService:Create(x, TweenInfo.new(0.15), {
+                BackgroundColor3 = wsSel[n] and CLR_ITEM_SEL or CLR_ITEM
+            }):Play()
+            x.TextColor3 = wsSel[n] and Color3.fromRGB(200, 255, 200) or CLR_TEXT
+            x.Text = (wsSel[n] and "  ✔   " or "  ○   ") .. n
         end)
     end
 end
 
-wrf.MouseButton1Click:Connect(wBuild)
+wsRefresh.MouseButton1Click:Connect(function()
+    wsBuild()
+    TweenService:Create(wsRefresh, TweenInfo.new(0.1), {Size = UDim2.new(0, 32, 0, 26)}):Play()
+    task.delay(0.1, function()
+        TweenService:Create(wsRefresh, TweenInfo.new(0.15), {Size = UDim2.new(0, 36, 0, 30)}):Play()
+    end)
+end)
 
-RS.RenderStepped:Connect(function(dt)
-    if not wRun then return end
-    wSA = wSA + dt
-    wFA = wFA + dt
-    if wSA >= wSw then
-        wSA = 0
+-- Logic fire + switch
+RunService.RenderStepped:Connect(function(dt)
+    if not wsRun then return end
+    wsSwitchAcc = wsSwitchAcc + dt
+    wsFireAcc = wsFireAcc + dt
+
+    if wsSwitchAcc >= wsSwitchDelay then
+        wsSwitchAcc = 0
         local l = {}
-        for _, t in ipairs(P.Backpack:GetChildren()) do
-            if t:IsA("Tool") and wSel[t.Name] then table.insert(l, t) end
+        for _, t in ipairs(Player.Backpack:GetChildren()) do
+            if t:IsA("Tool") and wsSel[t.Name] then table.insert(l, t) end
         end
         if #l > 0 then
-            wIdx = wIdx % #l + 1
-            local h = P.Character and P.Character:FindFirstChildOfClass("Humanoid")
-            if h then pcall(function() h:EquipTool(l[wIdx]) end) end
+            wsIdx = wsIdx % #l + 1
+            local h = Player.Character and Player.Character:FindFirstChildOfClass("Humanoid")
+            if h then pcall(function() h:EquipTool(l[wsIdx]) end) end
         end
     end
-    if wFt == 0 or wFA >= wFt then
-        wFA = 0
-        pcall(function() E:FireServer(WA) end)
+
+    if wsFireDelay == 0 or wsFireAcc >= wsFireDelay then
+        wsFireAcc = 0
+        pcall(function()
+            WS_Remote:FireServer({{"Skill", "A", WS_CF}, "\x03"})
+        end)
     end
 end)
 
-wtg.MouseButton1Click:Connect(function()
-    wRun = not wRun
-    wtg.Text = wRun and "TẮT" or "BẬT"
-    wtg.BackgroundColor3 = wRun and Color3.fromRGB(170, 0, 0) or Color3.fromRGB(0, 150, 0)
+wsToggle.MouseButton1Click:Connect(function()
+    wsRun = not wsRun
+    if wsRun then
+        wsToggle.Text = "⏸  TẮT"
+        wsToggle.BackgroundColor3 = CLR_DANGER
+        status.BackgroundColor3 = Color3.fromRGB(80, 220, 100)
+    else
+        wsToggle.Text = "▶  BẬT"
+        wsToggle.BackgroundColor3 = CLR_ACCENT
+        status.BackgroundColor3 = CLR_DANGER
+    end
 end)
 
-task.wait(1) wBuild()
+task.wait(1) wsBuild()
 
 -- ===== ORION HUB =====
 local Window = OrionLib:MakeWindow({
@@ -244,15 +420,11 @@ end)
 
 MainTab:AddToggle({ Name = "No Delay", Default = false, Callback = function(v) getgenv().NoDelay = v end })
 
--- Tab Weapon Switch: nút bật/tắt UI riêng
 local WTab = Window:MakeTab({ Name = "Weapon Switch", Icon = "rbxassetid://80452964168019", PremiumOnly = false })
-
 WTab:AddButton({
     Name = "Hiện / Ẩn UI Weapon Switch",
     Icon = "rbxassetid://80452964168019",
-    Callback = function()
-        wg.Enabled = not wg.Enabled
-    end
+    Callback = function() wsGui.Enabled = not wsGui.Enabled end
 })
 
 OrionLib:Init()
